@@ -3,27 +3,50 @@ name: Upload Python Package
 on:
   push:
     branches: [ master ]
+
+permissions:
+  contents: write
+
 jobs:
   deploy:
-    runs-on: ubuntu-20.04
+    runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v2
-    - name: before_deploy
-      run: |
-        git config --global user.email "actions@github.com"
-        git config --global user.name "Github Actions"
-        git fetch --tags
-        export GIT_TAG=v$(sed -n 's/version.*"\(0[^"]*\)"/\1/p' pyproject.toml)
-        echo $GIT_TAG
-        git tag
-        git tag | grep ^$GIT_TAG$ && exit 0 ; echo publishing on pypi
-        git tag $GIT_TAG
-        git push -q https://$publicrepotoken@github.com/playerla/flask-socketio-lit-html --tags
-    - name: Set up Python
-      uses: actions/setup-python@v2
+    - uses: actions/checkout@v4
       with:
-        python-version: '3.8'
-    - name: Install dependencies and build
-      run: pip3 install -r requirements.txt poetry
+        fetch-depth: 0
+    - name: Check version tag
+      id: check
+      run: |
+        git fetch --tags
+        GIT_TAG=v$(sed -n 's/version.*"\(0[^"]*\)"/\1/p' pyproject.toml)
+        echo "tag=$GIT_TAG" >> "$GITHUB_OUTPUT"
+        if git tag | grep -q "^$GIT_TAG$"; then
+          echo "Tag $GIT_TAG already exists, nothing to publish"
+          echo "publish=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "Publishing $GIT_TAG on PyPI"
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+        fi
+    - name: Tag release
+      if: steps.check.outputs.publish == 'true'
+      run: |
+        git config user.email "actions@github.com"
+        git config user.name "Github Actions"
+        git tag ${{ steps.check.outputs.tag }}
+        git push origin ${{ steps.check.outputs.tag }}
+    - name: Set up Python
+      if: steps.check.outputs.publish == 'true'
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: Build package
+      if: steps.check.outputs.publish == 'true'
+      run: |
+        python -m pip install --upgrade pip build twine
+        python -m build
     - name: Publish package
-      run: poetry publish --build -u __token__ -p ${{ secrets.PYPI_API_TOKEN }}
+      if: steps.check.outputs.publish == 'true'
+      env:
+        TWINE_USERNAME: __token__
+        TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
+      run: twine upload dist/*

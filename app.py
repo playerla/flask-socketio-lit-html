@@ -2,7 +2,6 @@ from flask_socketio_lit_html.webcomponent_base import init_webcomponent, IndexMo
 from flask_socketio import SocketIO
 from flask_sqlalchemy import SQLAlchemy
 from flask import Flask, render_template
-from flask_bootstrap import Bootstrap
 
 db = SQLAlchemy(model_class=IndexModel)
 
@@ -19,9 +18,6 @@ class WebcomponentApp(Flask):
         with self.app_context():
             self.db.drop_all()
             self.db.create_all()
-
-        # classic CSS theme
-        Bootstrap(self)
 
         # Pluggable components using socketIO
         self.appIO = SocketIO(self, engineio_logger=True, cors_allowed_origins="*")

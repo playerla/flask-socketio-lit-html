@@ -8,26 +8,32 @@
         in html template: <user-item index=1></user-item>
 """
 from flask import render_template, request, jsonify, Blueprint, Flask, Response
-from flask_sqlalchemy import SQLAlchemy, Model
+from flask_sqlalchemy import SQLAlchemy
+from flask_sqlalchemy.model import Model
 import sqlalchemy as sa
-from sqlalchemy.ext.declarative import declared_attr
+from sqlalchemy.orm import declared_attr
 from flask_socketio import SocketIO
 import time
 
 
 class FlaskWelApp(Flask):
-    def __init__(self, __name__, cors_allowed_origins=[]):
+    def __init__(self, __name__, cors_allowed_origins=None, database_uri=None):
         super(FlaskWelApp, self).__init__(__name__)
-        self.appIO = get_socketio()
-        # Default to In-memory database in register
+        if database_uri is not None:
+            self.config['SQLALCHEMY_DATABASE_URI'] = database_uri
+        # Default to an in-memory database, as before. Applications that
+        # need persistence pass database_uri or use init_webcomponent()
+        # with their own Flask app and SQLAlchemy instance.
+        self.config.setdefault(
+            'SQLALCHEMY_DATABASE_URI', 'sqlite:///:memory:')
         db.init_app(self)
         with self.app_context():
             db.create_all()
         global socketio
-        if socketio is None:
-            socketio = SocketIO(self, cors_allowed_origins=cors_allowed_origins)
+        socketio = SocketIO(
+            self, cors_allowed_origins=cors_allowed_origins or [])
         self.appIO = socketio
-        init_webcomponent(self)
+        init_webcomponent(self, socket_io=socketio)
 
     def runApp(self, **kwargs):
         self.appIO.run(self, **kwargs)
@@ -80,6 +86,7 @@ class IndexModel(Model):
             base_url = '/'+cls.__element_name
         if component_name is None:
             component_name = cls.__element_name+'-item'
+        template_is_default = template is None
         if template is None:
             template = cls.__element_name+'.html'
         blueprint = Blueprint(component_name, __name__,
@@ -93,6 +100,7 @@ class IndexModel(Model):
             'base_url': external_url or base_url,
             'properties': [c.name for c in cls.__table__.columns],
             'template': template,
+            'template_is_default': template_is_default,
         }
         blueprint.add_url_rule(base_url+'.js', view_func=cls.webcomponent, defaults=environment)
         if not external_url:
@@ -113,11 +121,11 @@ class IndexModel(Model):
         """Define the index primary key"""
         for base in cls.__mro__[1:-1]:
             if getattr(base, '__table__', None) is not None:
-                type = sa.ForeignKey(base.index)
+                column_type = sa.ForeignKey(base.index)
                 break
         else:
-            type = sa.Integer
-        return sa.Column(type, primary_key=True)
+            column_type = sa.Integer
+        return sa.Column(column_type, primary_key=True)
 
     def webcomponent(**env):
         """Send the webcomponent.js dependancies"""
@@ -134,24 +142,38 @@ class IndexModel(Model):
 
     def emit_update(self):
         """emit Webcomponent.update(index) SocketIO signal"""
-        socketio.emit(str(type(self).__element_name)+'.update', self.index)
+        if socketio is not None:
+            socketio.emit(
+                str(type(self).__element_name)+'.update', self.index)
 
     def post(cls):
         """Save webcomponent instance value from json. HTTP POST. Emit update signal"""
-        item = db.session.merge(cls(**request.get_json()))
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return jsonify(error='expected a JSON object'), 400
+        # Only model columns are accepted; unknown keys are ignored so a
+        # client payload cannot set arbitrary attributes on the model.
+        # Authentication and authorization remain the application's job:
+        # protect these routes in your app (e.g. with Flask-Login or a
+        # blueprint before_request hook) if they must not be public.
+        columns = {c.name for c in cls.__table__.columns}
+        values = {k: v for k, v in payload.items() if k in columns}
+        item = db.session.merge(cls(**values))
         db.session.commit()
         item.emit_update()
         return jsonify(index=item.index)
 
     def emit_delete(self):
         """emit Webcomponent.delete(index) SocketIO signal"""
-        socketio.emit(str(type(self).__element_name)+'.delete', self.index)
+        if socketio is not None:
+            socketio.emit(
+                str(type(self).__element_name)+'.delete', self.index)
 
     def delete(cls, index):
         """Delete webcomponent instance with index index. Emit delete signal"""
-        import sys
-        print('cls', cls)
         item = db.session.query(cls).filter(cls.index == index).first()
+        if item is None:
+            return jsonify(error='not found'), 404
         db.session.delete(item)
         db.session.commit()
         item.emit_delete()
@@ -170,13 +192,28 @@ def get_socketio():
     return socketio
 
 def _cached_template(template_file, **env):
-    if request.headers.get('If-None-Match') == config['WEBCOMPONENT_ETAG']:
+    from flask import current_app
+    app_config = config if config is not None else current_app.config
+    etag = app_config.get('WEBCOMPONENT_ETAG')
+    if etag and request.headers.get('If-None-Match') == etag:
         return Response(status=304)
-    return render_template(template_file, **env), {
-        'Content-Type': "text/javascript; charset=utf-8", 
-        'Cache-Control': "public, max-age="+config['WEBCOMPONENT_CACHE_MAX_AGE'], 
-        'Etag':config['WEBCOMPONENT_ETAG']
+    headers = {
+        'Content-Type': "text/javascript; charset=utf-8",
+        'Cache-Control': "public, max-age=" + str(
+            app_config.get('WEBCOMPONENT_CACHE_MAX_AGE', '3600')),
     }
+    if etag:
+        headers['Etag'] = etag
+    from jinja2 import TemplateNotFound
+    try:
+        return render_template(template_file, **env), headers
+    except TemplateNotFound:
+        # Zero-config path for backend developers: with no custom
+        # <classname>.html template, serve the base component as-is.
+        # An explicitly named template that is missing still errors.
+        if env.get('template_is_default'):
+            return render_template('webcomponent_base.js', **env), headers
+        raise
 
 socketio = None
 db = SQLAlchemy(model_class=IndexModel)

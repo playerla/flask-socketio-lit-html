@@ -1,5 +1,2 @@
-flask
-flask-sqlalchemy
-flask-socketio==5
-flask-bootstrap
-eventlet
+# Demo app dependencies. The library itself is installed from pyproject.toml.
+-e .

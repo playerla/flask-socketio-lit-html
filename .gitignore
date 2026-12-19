@@ -2,6 +2,12 @@ docs/build/
 docs/source/_build/
 dist/
 *.pyc
+__pycache__/
+.venv/
+*.egg-info/
 tests/node_modules/
 dependencies/node_modules
 app.db
+build/
+test_app.db
+tests/user.js

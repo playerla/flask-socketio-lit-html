@@ -8,9 +8,10 @@
         in html template: <user-item index=1></user-item>
 """
 from flask import render_template, request, jsonify, Blueprint, Flask, Response
-from flask_sqlalchemy import SQLAlchemy, Model
+from flask_sqlalchemy import SQLAlchemy
+from flask_sqlalchemy.model import Model
 import sqlalchemy as sa
-from sqlalchemy.ext.declarative import declared_attr
+from sqlalchemy.orm import declared_attr
 from flask_socketio import SocketIO
 import time
 
@@ -20,6 +21,9 @@ class FlaskWelApp(Flask):
         super(FlaskWelApp, self).__init__(__name__)
         self.appIO = get_socketio()
         # Default to In-memory database in register
+        # (Flask-SQLAlchemy 3 no longer defaults the URI itself)
+        self.config.setdefault(
+            'SQLALCHEMY_DATABASE_URI', 'sqlite:///:memory:')
         db.init_app(self)
         with self.app_context():
             db.create_all()
@@ -166,7 +170,6 @@ class IndexModel(Model):
         return {'items': [item._asdict() for item in db.session.query(cls).all()]}
 
 def get_socketio():
-    global socketio
     return socketio
 
 def _cached_template(template_file, **env):

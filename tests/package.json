@@ -1,8 +1,8 @@
 {
   "devDependencies": {
-    "testcafe": "1.4.1"
+    "testcafe": "^3.7.9"
   },
   "scripts": {
-    "test":  "yarn testcafe chrome:headless webcomponent.test.js --app \"python ../run_test_app.py\"" 
+    "test": "testcafe \"chrome:headless --no-sandbox --disable-dev-shm-usage\" webcomponent.test.js --app \"python ../run_test_app.py\" --app-init-delay 5000"
   }
 }

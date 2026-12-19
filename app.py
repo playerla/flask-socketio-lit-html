@@ -3,6 +3,7 @@ from flask_socketio import SocketIO
 from flask_sqlalchemy import SQLAlchemy
 from flask import Flask, render_template
 from flask_bootstrap import Bootstrap
+import os
 
 db = SQLAlchemy(model_class=IndexModel)
 
@@ -12,7 +13,10 @@ class WebcomponentApp(Flask):
         super(WebcomponentApp, self).__init__(__name__)
 
         self.config['DB_FILE'] = db_file
-        self.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///'+self.config['DB_FILE']
+        # Flask-SQLAlchemy 3 resolves relative sqlite paths against the
+        # instance folder; keep the db file where it used to be created.
+        self.config['SQLALCHEMY_DATABASE_URI'] = \
+            'sqlite:///'+os.path.abspath(self.config['DB_FILE'])
         # Database configuration
         self.db = db
         self.db.init_app(self)

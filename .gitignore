@@ -9,3 +9,5 @@ tests/node_modules/
 dependencies/node_modules
 app.db
 build/
+test_app.db
+tests/user.js

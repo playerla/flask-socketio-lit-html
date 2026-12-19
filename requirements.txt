@@ -1,2 +1,5 @@
-# Demo app dependencies. The library itself is installed from pyproject.toml.
+# Demo/test app dependencies. The library and its dependencies
+# (Flask, Flask-SQLAlchemy, Flask-SocketIO) come from pyproject.toml.
 -e .
+flask-bootstrap
+eventlet

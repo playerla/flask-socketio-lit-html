@@ -4,20 +4,19 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "flask-socketio-lit-html"
-version = "0.2.0.dev0"
-description = "Glue between Flask/SQLAlchemy models and Lit web components, for backend developers who don't need a full frontend application"
+version = "0.1.10"
+description = "Simple Webcomponents with flask"
 readme = "README.md"
 license = "MIT"
 authors = [
     { name = "playerla", email = "playerla.94@gmail.com" },
 ]
 requires-python = ">=3.11"
-keywords = ["webcomponents", "flask", "lit", "socketio", "sqlalchemy"]
+keywords = ["Webcomponents", "Flask", "lit-html"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Web Environment",
     "Framework :: Flask",
-    "Programming Language :: Python :: 3",
     "Topic :: Internet :: WWW/HTTP :: Dynamic Content",
 ]
 dependencies = [
@@ -28,7 +27,7 @@ dependencies = [
 
 [project.optional-dependencies]
 eventlet = ["eventlet>=0.35"]
-dev = ["pytest>=8.0"]
+dev = ["pytest>=8.0", "pytest-cov", "flake8"]
 
 [project.urls]
 Repository = "https://github.com/playerla/flask-socketio-lit-html"

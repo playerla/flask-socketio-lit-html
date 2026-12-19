@@ -1,15 +1,14 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <title>Users list app</title>
-  <script src="{{url_for('user-item.static', filename='socketio-4.1.2.js')}}"></script>
-  <script src="{{url_for('user-item.static', filename='element.js')}}"></script>
-  <script type="module" src="{{url_for('user-item.webcomponent')}}"></script>
-  <script type="module" src="{{url_for('car-item.webcomponent')}}"></script>
-  <script type="module" src="{{url_for('api-item.webcomponent')}}"></script>
-</head>
-<body>
+{% extends "bootstrap/base.html" %}
+{% block title %}Users list app{% endblock %}
+{% block scripts %}
+<script src="{{url_for('user-item.static', filename='socketio-4.1.2.js')}}"></script>
+<script src="{{url_for('user-item.static', filename='element.js')}}"></script>
+<script type="module" src="{{url_for('user-item.webcomponent')}}"></script>
+<script type="module" src="{{url_for('car-item.webcomponent')}}"></script>
+<script type="module" src="{{url_for('api-item.webcomponent')}}"></script>
+{{super()}}
+{% endblock %}
+{% block content %}
 <div class="container">
   <div id="user2"> user 2: <user-item index=2 ></user-item></div>
     <hr />
@@ -19,8 +18,8 @@
 </div>
 <div class="container">
 <p><car-item index=1 ></car-item></p>
-<p><api-item index=1 ></api-item></p>
-<p><api-item index=2 ></api-item></p>
+<p><api-item index=1 ></value-item></p>
+<p><api-item index=2 ></value-item></p>
 </div>
 <script>
 latest = document.getElementById('latest')
@@ -30,5 +29,4 @@ document.getElementById('form').addEventListener('item-created', (e) => {
     latest.appendChild(e.detail)
 });
 </script>
-</body>
-</html>
+{% endblock %}

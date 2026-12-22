@@ -54,9 +54,6 @@ def init_webcomponent(app, sqlAlchemydb=None, socket_io=None):
     socketio = socket_io or socketio or SocketIO(app)
     db = sqlAlchemydb or db
     app.config.setdefault('WEBCOMPONENT_LIGHT_DOM', 'false')
-    # WEBCOMPONENT_CACHE_MAX_AGE / WEBCOMPONENT_ETAG are intentionally not
-    # defaulted here: unset means "no-cache + content-hash ETag" (see
-    # _cached_template). Setting them explicitly pins the old behaviour.
     config = app.config
 
 
@@ -175,19 +172,12 @@ def get_socketio():
 
 def _cached_template(template_file, **env):
     body = render_template(template_file, **env)
-    # ETag is a hash of the rendered component, so it changes exactly when
-    # the template/properties change -- not on every restart, and each
-    # component gets its own. A developer-pinned WEBCOMPONENT_ETAG wins.
-    etag = config.get('WEBCOMPONENT_ETAG') or \
-        '"'+hashlib.sha256(body.encode('utf-8')).hexdigest()+'"'
-    max_age = config.get('WEBCOMPONENT_CACHE_MAX_AGE')
-    # Default: no-cache -- browsers may store the component but must
-    # revalidate, so template changes show up on the next page load
-    # (304 when unchanged). An explicit max-age keeps the old behaviour.
-    cache_control = "public, max-age="+str(max_age) \
-        if max_age is not None else "no-cache"
+    # Opinionated caching: no-cache + content-hash ETag. Browsers may
+    # store the component but must revalidate, so template changes show
+    # up on the next page load (304 when unchanged). No config knobs.
+    etag = '"'+hashlib.sha256(body.encode('utf-8')).hexdigest()+'"'
     headers = {
-        'Cache-Control': cache_control,
+        'Cache-Control': 'no-cache',
         'Etag': etag,
     }
     if request.headers.get('If-None-Match') == etag:

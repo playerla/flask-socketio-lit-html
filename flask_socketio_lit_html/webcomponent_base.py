@@ -13,7 +13,7 @@ from flask_sqlalchemy.model import Model
 import sqlalchemy as sa
 from sqlalchemy.orm import declared_attr
 from flask_socketio import SocketIO
-import time
+import hashlib
 
 
 class FlaskWelApp(Flask):
@@ -54,8 +54,6 @@ def init_webcomponent(app, sqlAlchemydb=None, socket_io=None):
     socketio = socket_io or socketio or SocketIO(app)
     db = sqlAlchemydb or db
     app.config.setdefault('WEBCOMPONENT_LIGHT_DOM', 'false')
-    app.config.setdefault('WEBCOMPONENT_CACHE_MAX_AGE', '3600')
-    app.config.setdefault('WEBCOMPONENT_ETAG', '"'+str(time.time())+'"')
     config = app.config
 
 
@@ -173,13 +171,19 @@ def get_socketio():
     return socketio
 
 def _cached_template(template_file, **env):
-    if request.headers.get('If-None-Match') == config['WEBCOMPONENT_ETAG']:
-        return Response(status=304)
-    return render_template(template_file, **env), {
-        'Content-Type': "text/javascript; charset=utf-8", 
-        'Cache-Control': "public, max-age="+config['WEBCOMPONENT_CACHE_MAX_AGE'], 
-        'Etag':config['WEBCOMPONENT_ETAG']
+    body = render_template(template_file, **env)
+    # Opinionated caching: no-cache + content-hash ETag. Browsers may
+    # store the component but must revalidate, so template changes show
+    # up on the next page load (304 when unchanged). No config knobs.
+    etag = '"'+hashlib.sha256(body.encode('utf-8')).hexdigest()+'"'
+    headers = {
+        'Cache-Control': 'no-cache',
+        'Etag': etag,
     }
+    if request.headers.get('If-None-Match') == etag:
+        return Response(status=304, headers=headers)
+    headers['Content-Type'] = "text/javascript; charset=utf-8"
+    return body, headers
 
 socketio = None
 db = SQLAlchemy(model_class=IndexModel)

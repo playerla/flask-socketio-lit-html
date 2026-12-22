@@ -35,6 +35,22 @@ def test_app_init_default_client(default_client):
     rv = default_client.get('/')
     assert b'App loaded' in rv.data
 
+def test_default_app_concurrent_gets():
+    # Threaded servers (gunicorn gthread) hit the default in-memory
+    # DB from several threads at once; it must not corrupt.
+    import threading
+    app = App()
+    assert app.test_client().post('/model', json={}).status_code == 200
+    statuses = []
+    def get_many():
+        client = app.test_client()
+        statuses.extend(client.get('/model/1').status_code
+                        for _ in range(25))
+    threads = [threading.Thread(target=get_many) for _ in range(8)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert statuses == [200] * 200
+
 def test_app_init(client):
     rv = client.get('/')
     assert b'user 2' in rv.data

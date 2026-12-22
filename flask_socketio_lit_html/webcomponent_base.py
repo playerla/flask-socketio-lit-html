@@ -12,18 +12,31 @@ from flask_sqlalchemy import SQLAlchemy
 from flask_sqlalchemy.model import Model
 import sqlalchemy as sa
 from sqlalchemy.orm import declared_attr
+from sqlalchemy.pool import QueuePool
 from flask_socketio import SocketIO
 import hashlib
+import uuid
 
 
 class FlaskWelApp(Flask):
     def __init__(self, __name__, cors_allowed_origins=[]):
         super(FlaskWelApp, self).__init__(__name__)
         self.appIO = get_socketio()
-        # Default to In-memory database in register
-        # (Flask-SQLAlchemy 3 no longer defaults the URI itself)
-        self.config.setdefault(
-            'SQLALCHEMY_DATABASE_URI', 'sqlite:///:memory:')
+        # Default to an in-memory database. Shared-cache (not plain
+        # :memory:, whose StaticPool shares one connection across
+        # threads and corrupts under a threaded server): each thread
+        # gets its own connection to the same in-memory database.
+        # Unique name so separate apps in one process stay isolated.
+        if 'SQLALCHEMY_DATABASE_URI' not in self.config:
+            self.config['SQLALCHEMY_DATABASE_URI'] = (
+                f'sqlite:///file:wel-{uuid.uuid4().hex}'
+                '?mode=memory&cache=shared&uri=true')
+            # Explicit pool: keeps a connection (and thus the
+            # in-memory database) alive, one per concurrent thread.
+            self.config.setdefault('SQLALCHEMY_ENGINE_OPTIONS',
+                                   {'poolclass': QueuePool,
+                                    'connect_args':
+                                        {'check_same_thread': False}})
         db.init_app(self)
         with self.app_context():
             db.create_all()

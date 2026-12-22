@@ -13,7 +13,7 @@ from flask_sqlalchemy.model import Model
 import sqlalchemy as sa
 from sqlalchemy.orm import declared_attr
 from flask_socketio import SocketIO
-import time
+import hashlib
 
 
 class FlaskWelApp(Flask):
@@ -54,8 +54,9 @@ def init_webcomponent(app, sqlAlchemydb=None, socket_io=None):
     socketio = socket_io or socketio or SocketIO(app)
     db = sqlAlchemydb or db
     app.config.setdefault('WEBCOMPONENT_LIGHT_DOM', 'false')
-    app.config.setdefault('WEBCOMPONENT_CACHE_MAX_AGE', '3600')
-    app.config.setdefault('WEBCOMPONENT_ETAG', '"'+str(time.time())+'"')
+    # WEBCOMPONENT_CACHE_MAX_AGE / WEBCOMPONENT_ETAG are intentionally not
+    # defaulted here: unset means "no-cache + content-hash ETag" (see
+    # _cached_template). Setting them explicitly pins the old behaviour.
     config = app.config
 
 
@@ -173,13 +174,26 @@ def get_socketio():
     return socketio
 
 def _cached_template(template_file, **env):
-    if request.headers.get('If-None-Match') == config['WEBCOMPONENT_ETAG']:
-        return Response(status=304)
-    return render_template(template_file, **env), {
-        'Content-Type': "text/javascript; charset=utf-8", 
-        'Cache-Control': "public, max-age="+config['WEBCOMPONENT_CACHE_MAX_AGE'], 
-        'Etag':config['WEBCOMPONENT_ETAG']
+    body = render_template(template_file, **env)
+    # ETag is a hash of the rendered component, so it changes exactly when
+    # the template/properties change -- not on every restart, and each
+    # component gets its own. A developer-pinned WEBCOMPONENT_ETAG wins.
+    etag = config.get('WEBCOMPONENT_ETAG') or \
+        '"'+hashlib.sha256(body.encode('utf-8')).hexdigest()+'"'
+    max_age = config.get('WEBCOMPONENT_CACHE_MAX_AGE')
+    # Default: no-cache -- browsers may store the component but must
+    # revalidate, so template changes show up on the next page load
+    # (304 when unchanged). An explicit max-age keeps the old behaviour.
+    cache_control = "public, max-age="+str(max_age) \
+        if max_age is not None else "no-cache"
+    headers = {
+        'Cache-Control': cache_control,
+        'Etag': etag,
     }
+    if request.headers.get('If-None-Match') == etag:
+        return Response(status=304, headers=headers)
+    headers['Content-Type'] = "text/javascript; charset=utf-8"
+    return body, headers
 
 socketio = None
 db = SQLAlchemy(model_class=IndexModel)

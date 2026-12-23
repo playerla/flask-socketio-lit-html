@@ -49,6 +49,32 @@ Display the second user of your database with live update:
 
 This code represent the idea behind the module, look at app.py for a working example. Project may be modeled on [wtforms-alchemy](https://github.com/kvesteri/wtforms-alchemy)
 
+## Security is yours: hooks and field allowlist
+
+This is a framework, not an application: it imposes no auth. To control
+who may write what, define optional hooks on your model. They run before
+the change is saved, may mutate the item, and veto it by returning
+`False` (403 JSON error). `fields` optionally allowlists the columns the
+API and component expose; default is all columns, as before.
+
+```python
+class Todo(db.Model):
+    todo = db.Column(db.String(80))
+    owner_id = db.Column(db.Integer)
+
+    fields = ('todo',)  # owner_id is neither exposed nor writable
+
+    def before_create(self):
+        self.owner_id = current_user.id  # e.g. Flask-Login
+
+    def before_delete(self):
+        return self.owner_id == current_user.id
+```
+
+`before_update` works the same way. API errors are JSON:
+`{"error": "..."}` with 400 (non-JSON body), 403 (hook veto) or
+404 (missing item).
+
 ## Contribute : Pull requests are welcome !
 
 [![Edit with Gitpod](https://gitpod.io/button/open-in-gitpod.svg)](https://gitpod.io/#https://github.com/playerla/flask-socketio-lit-html/tree/Dev)

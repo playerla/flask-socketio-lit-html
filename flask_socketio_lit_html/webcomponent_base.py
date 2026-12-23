@@ -75,6 +75,32 @@ class IndexModel(Model):
     """Webcomponent base class with an Integer index as primary key"""
     __abstract__ = True
 
+    # Optional developer hooks: define before_create / before_update /
+    # before_delete methods on a model to mutate the item before it is
+    # saved (or deleted), or return False to veto with a 403 JSON
+    # error. This is where the developer's own auth/validation lives;
+    # the framework imposes none. Unset (None) = current behaviour.
+    before_create = None
+    before_update = None
+    before_delete = None
+    # Optional allowlist of fields exposed by the API and component
+    # (index is always included). None = all columns, as before.
+    # Fields outside the list are neither returned nor writable;
+    # posting them is ignored, so Item.set() round-trips still work.
+    fields = None
+
+    @classmethod
+    def _fields(cls):
+        columns = [c.name for c in cls.__table__.columns]
+        if cls.fields is None:
+            return columns
+        return ['index'] + [f for f in cls.fields
+                            if f != 'index' and f in columns]
+
+    def _vetoed(self, hook_name):
+        hook = getattr(self, hook_name)
+        return hook is not None and hook() is False
+
     @classmethod
     def configure_blueprint(cls, base_url=None, component_name=None, template=None, external_url=None):
         """ Configure element
@@ -106,7 +132,7 @@ class IndexModel(Model):
             'iodelete': cls.__element_name+'.delete',
             'component_name': component_name,
             'base_url': external_url or base_url,
-            'properties': [c.name for c in cls.__table__.columns],
+            'properties': cls._fields(),
             'template': template,
         }
         blueprint.add_url_rule(base_url+'.js', view_func=cls.webcomponent, defaults=environment)
@@ -140,12 +166,13 @@ class IndexModel(Model):
 
     # https://stackoverflow.com/a/11884806
     def _asdict(self):
-        return {c.name: getattr(self, c.name) for c in self.__table__.columns}
+        return {name: getattr(self, name)
+                for name in type(self)._fields()}
 
     def get(cls, index):
         """Return webcomponent instance value as json. HTTP GET."""
         item = db.session.query(cls).filter(cls.index == index).first()
-        return item._asdict() if item else ("Not found", 404)
+        return item._asdict() if item else _error('Not found', 404)
 
     def emit_update(self):
         """emit Webcomponent.update(index) SocketIO signal"""
@@ -153,7 +180,28 @@ class IndexModel(Model):
 
     def post(cls):
         """Save webcomponent instance value from json. HTTP POST. Emit update signal"""
-        item = db.session.merge(cls(**request.get_json()))
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return _error('JSON object expected', 400)
+        data = {k: v for k, v in data.items() if k in cls._fields()}
+        existing = None
+        if data.get('index') is not None:
+            existing = db.session.query(cls).filter(
+                cls.index == data['index']).first()
+        if existing:
+            # Apply only posted fields: unposted (e.g. non-allowlisted
+            # or hook-set) columns keep their stored values.
+            item = existing
+            for key, value in data.items():
+                if key != 'index':
+                    setattr(item, key, value)
+        else:
+            item = cls(**data)
+            db.session.add(item)
+        hook = 'before_update' if existing else 'before_create'
+        if item._vetoed(hook):
+            db.session.rollback()
+            return _error(f'Rejected by {hook}', 403)
         db.session.commit()
         item.emit_update()
         return jsonify(index=item.index)
@@ -164,9 +212,12 @@ class IndexModel(Model):
 
     def delete(cls, index):
         """Delete webcomponent instance with index index. Emit delete signal"""
-        import sys
-        print('cls', cls)
         item = db.session.query(cls).filter(cls.index == index).first()
+        if item is None:
+            return _error('Not found', 404)
+        if item._vetoed('before_delete'):
+            db.session.rollback()
+            return _error('Rejected by before_delete', 403)
         db.session.delete(item)
         db.session.commit()
         item.emit_delete()
@@ -179,6 +230,11 @@ class IndexModel(Model):
     def dump(cls):
         """Return all index as `{'items': [list of item]}`"""
         return {'items': [item._asdict() for item in db.session.query(cls).all()]}
+
+def _error(message, status):
+    """Consistent JSON error shape for the API routes."""
+    return jsonify(error=message), status
+
 
 def get_socketio():
     return socketio

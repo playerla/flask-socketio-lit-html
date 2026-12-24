@@ -145,7 +145,7 @@ class IndexModel(Model):
     def get(cls, index):
         """Return webcomponent instance value as json. HTTP GET."""
         item = db.session.query(cls).filter(cls.index == index).first()
-        return item._asdict() if item else ("Not found", 404)
+        return item._asdict() if item else (jsonify(error="Not found"), 404)
 
     def emit_update(self):
         """emit Webcomponent.update(index) SocketIO signal"""
@@ -153,7 +153,10 @@ class IndexModel(Model):
 
     def post(cls):
         """Save webcomponent instance value from json. HTTP POST. Emit update signal"""
-        item = db.session.merge(cls(**request.get_json()))
+        data = request.get_json(silent=True)
+        if data is None:
+            return jsonify(error="Expected a JSON body"), 400
+        item = db.session.merge(cls(**data))
         db.session.commit()
         item.emit_update()
         return jsonify(index=item.index)
@@ -167,6 +170,8 @@ class IndexModel(Model):
         import sys
         print('cls', cls)
         item = db.session.query(cls).filter(cls.index == index).first()
+        if item is None:
+            return jsonify(error="Not found"), 404
         db.session.delete(item)
         db.session.commit()
         item.emit_delete()

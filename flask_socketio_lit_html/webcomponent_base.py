@@ -13,15 +13,15 @@ from flask_sqlalchemy.model import Model
 import sqlalchemy as sa
 from sqlalchemy.orm import declared_attr
 from sqlalchemy.pool import QueuePool
-from flask_socketio import SocketIO
 import hashlib
+import queue
+import threading
 import uuid
 
 
 class FlaskWelApp(Flask):
-    def __init__(self, __name__, cors_allowed_origins=[]):
+    def __init__(self, __name__):
         super(FlaskWelApp, self).__init__(__name__)
-        self.appIO = get_socketio()
         # Default to an in-memory database. Shared-cache (not plain
         # :memory:, whose StaticPool shares one connection across
         # threads and corrupts under a threaded server): each thread
@@ -40,34 +40,83 @@ class FlaskWelApp(Flask):
         db.init_app(self)
         with self.app_context():
             db.create_all()
-        global socketio
-        if socketio is None:
-            socketio = SocketIO(self, cors_allowed_origins=cors_allowed_origins)
-        self.appIO = socketio
         init_webcomponent(self)
 
     def runApp(self, **kwargs):
-        self.appIO.run(self, **kwargs)
+        # Threaded: each SSE stream holds its request thread while open.
+        kwargs.setdefault('threaded', True)
+        self.run(**kwargs)
 
 
-def init_webcomponent(app, sqlAlchemydb=None, socket_io=None):
+# One SSE stream per app, shared by every model: a page with several
+# components opens a single EventSource, and event names
+# (<element>.update/.delete) carry the model, as Socket.IO rooms did not.
+# Transport is server -> browser only; writes stay REST, so no socket
+# library is needed. Each subscriber gets a queue; publishing never
+# blocks the writer on a slow browser. Queues are unbounded: events
+# are tiny (an index) and a dead client is dropped at the next
+# heartbeat write, so at tens of users this cannot grow meaningfully.
+# Subscribers live in this process: run one worker (see README/PR);
+# scaling the DB/API out is the developer's side.
+_subscribers = set()
+_subscribers_lock = threading.Lock()
+
+
+def _publish(event, index):
+    with _subscribers_lock:
+        subscribers = list(_subscribers)
+    for subscriber in subscribers:
+        subscriber.put((event, index))
+
+
+def _events():
+    subscriber = queue.Queue()
+    with _subscribers_lock:
+        _subscribers.add(subscriber)
+    try:
+        yield ': connected\n\n'
+        while True:
+            try:
+                event, index = subscriber.get(timeout=30)
+            except queue.Empty:
+                # Heartbeat comment: keeps proxies from closing the
+                # idle stream and lets dead clients surface on write.
+                yield ': heartbeat\n\n'
+            else:
+                yield f'event: {event}\ndata: {index}\n\n'
+    finally:
+        with _subscribers_lock:
+            _subscribers.discard(subscriber)
+
+
+def init_webcomponent(app, sqlAlchemydb=None):
     """Init webcomponent with external dependancies
-
-    sqlAlchemydb store object state, and socket_io allows efficient
-    communication between browser and flask's webcomponent REST API
 
     Args:
         app (Flask): Init webcomponent with App.config values
         sqlAlchemydb (SQLAlchemy): Your database storing webcomponent state has to be
             instanciated with SQLAlchemy(app, model_class=IndexModel).
-        socket_io (SocketIO): The streaming object instance.
 
+    Registers the shared SSE stream at /webcomponent-events.
+
+    App code can listen too, e.g. to refresh a table:
+        const events = new EventSource("/webcomponent-events");
+        events.addEventListener("todo.update", e => { ... });
+    e.data is the item index. Components already share one stream
+    per page; an app listener opening its own is fine at this scale.
     """
-    global socketio, db, config
-    socketio = socket_io or socketio or SocketIO(app)
+    global db, config
     db = sqlAlchemydb or db
     app.config.setdefault('WEBCOMPONENT_LIGHT_DOM', 'false')
     config = app.config
+    if 'webcomponent_events' not in app.view_functions:
+        app.add_url_rule('/webcomponent-events',
+                         endpoint='webcomponent_events',
+                         view_func=lambda: Response(
+                             _events(), mimetype='text/event-stream',
+                             headers={'Cache-Control': 'no-cache',
+                                      # Disable proxy buffering (nginx).
+                                      'X-Accel-Buffering': 'no'}))
 
 
 # https://flask-sqlalchemy.palletsprojects.com/en/2.x/customizing/
@@ -148,8 +197,8 @@ class IndexModel(Model):
         return item._asdict() if item else (jsonify(error="Not found"), 404)
 
     def emit_update(self):
-        """emit Webcomponent.update(index) SocketIO signal"""
-        socketio.emit(str(type(self).__element_name)+'.update', self.index)
+        """Publish <element>.update(index) to SSE subscribers"""
+        _publish(str(type(self).__element_name)+'.update', self.index)
 
     def post(cls):
         """Save webcomponent instance value from json. HTTP POST. Emit update signal"""
@@ -162,8 +211,8 @@ class IndexModel(Model):
         return jsonify(index=item.index)
 
     def emit_delete(self):
-        """emit Webcomponent.delete(index) SocketIO signal"""
-        socketio.emit(str(type(self).__element_name)+'.delete', self.index)
+        """Publish <element>.delete(index) to SSE subscribers"""
+        _publish(str(type(self).__element_name)+'.delete', self.index)
 
     def delete(cls, index):
         """Delete webcomponent instance with index index. Emit delete signal"""
@@ -185,9 +234,6 @@ class IndexModel(Model):
         """Return all index as `{'items': [list of item]}`"""
         return {'items': [item._asdict() for item in db.session.query(cls).all()]}
 
-def get_socketio():
-    return socketio
-
 def _cached_template(template_file, **env):
     body = render_template(template_file, **env)
     # Opinionated caching: no-cache + content-hash ETag. Browsers may
@@ -203,6 +249,5 @@ def _cached_template(template_file, **env):
     headers['Content-Type'] = "text/javascript; charset=utf-8"
     return body, headers
 
-socketio = None
 db = SQLAlchemy(model_class=IndexModel)
 config = None

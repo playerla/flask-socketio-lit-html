@@ -1,4 +1,8 @@
-const io_socket = io()
+// One EventSource per page, shared by every component module: browsers
+// cap HTTP/1.1 connections per host, so a stream per model would starve
+// the REST fetches. Event names carry the model (<element>.update).
+const events = window.__webcomponentEvents ??=
+    new EventSource('/webcomponent-events');
 
 const get_prop = (obj, key) => obj ? obj[key] : null;
 const api = async (endpoint, parameters= {} ) => {
@@ -97,15 +101,24 @@ class Item extends LitElement {
         Object.defineProperty(this, 'shadowRoot', {value: document,});
         {% endif %}
         var element = this // Capturing element in the update callback
-        io_socket.on("{{ ioupdate }}", function(index) {
-            if (index == element.index)
+        events.addEventListener("{{ ioupdate }}", function(event) {
+            if (Number(event.data) == element.index)
                 element._get();
         });
-        io_socket.on("{{ iodelete }}", function(index) {
-            if (index == element.index) {
+        events.addEventListener("{{ iodelete }}", function(event) {
+            if (Number(event.data) == element.index) {
                 element._deleted = true
                 element.delete_();
             }
+        });
+        // No replay on reconnect (no Last-Event-ID): refetch instead, so
+        // updates missed while disconnected are not lost. Skip the
+        // first open, the constructor already fetches.
+        let opened = false;
+        events.addEventListener('open', function() {
+            if (opened)
+                element._get();
+            opened = true;
         });
         this._get();
     };
@@ -190,15 +203,27 @@ class ItemList extends LitElement {
     constructor() {
         super();
         this.items = [];
-        api('{{ base_url }}/all').then(indexes => this.items = indexes.items);
+        const load = () =>
+            api('{{ base_url }}/all').then(indexes => this.items = indexes.items);
+        load();
         var items = this; // Capturing element in the update callback
-        io_socket.on("{{ ioupdate }}", function(index_update) {
+        // Refetch the list on reconnect: creates/deletes missed while
+        // disconnected have no replay. Skip the first open.
+        let opened = false;
+        events.addEventListener('open', function() {
+            if (opened)
+                load();
+            opened = true;
+        });
+        events.addEventListener("{{ ioupdate }}", function(event) {
+            const index_update = Number(event.data);
             if (!items.items.includes(index_update)) {
                 items.requestUpdate('items', [...items.items]);
                 items.items.push(index_update);
             }
         });
-        io_socket.on("{{ iodelete }}", function(index_deleted) {
+        events.addEventListener("{{ iodelete }}", function(event) {
+            const index_deleted = Number(event.data);
             if (items.items.includes(index_deleted)) {
                 items.requestUpdate('items', [...items.items]);
                 items.items.splice(items.items.indexOf(index_deleted), 1);

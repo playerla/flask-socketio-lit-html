@@ -1,5 +1,4 @@
 from flask_socketio_lit_html.webcomponent_base import init_webcomponent, IndexModel
-from flask_socketio import SocketIO
 from flask_sqlalchemy import SQLAlchemy
 from flask import Flask, render_template
 from flask_bootstrap import Bootstrap
@@ -27,9 +26,7 @@ class WebcomponentApp(Flask):
         # classic CSS theme
         Bootstrap(self)
 
-        # Pluggable components using socketIO
-        self.appIO = SocketIO(self, engineio_logger=True, cors_allowed_origins="*")
-        init_webcomponent(self, self.db, self.appIO)
+        init_webcomponent(self, self.db)
         # Register <user-item> webcomponent to use /user api endpoint with custom render from user.html
         userBluePrint = User.configure_blueprint("/user", "user-item", "user.html")
         self.register_blueprint(userBluePrint)
@@ -51,7 +48,7 @@ class WebcomponentApp(Flask):
 
 
     def runApp(self):
-        self.appIO.run(self)
+        self.run(threaded=True)
 
 
 class User(db.Model):

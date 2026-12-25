@@ -98,6 +98,12 @@ def init_webcomponent(app, sqlAlchemydb=None):
             instanciated with SQLAlchemy(app, model_class=IndexModel).
 
     Registers the shared SSE stream at /webcomponent-events.
+
+    App code can listen too, e.g. to refresh a table:
+        const events = new EventSource("/webcomponent-events");
+        events.addEventListener("todo.update", e => { ... });
+    e.data is the item index. Components already share one stream
+    per page; an app listener opening its own is fine at this scale.
     """
     global db, config
     db = sqlAlchemydb or db

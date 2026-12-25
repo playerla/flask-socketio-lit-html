@@ -28,7 +28,9 @@ dependencies = [
 # Serving tens of concurrent SSE streams: one worker, greenlet per
 # stream. gunicorn --worker-class gevent --workers 1 app:app
 # (gthread also works; size threads = users + REST headroom.)
-gevent = ["gevent>=24", "gunicorn>=22"]
+# gunicorn[gevent] pulls gevent + packaging, which gunicorn's gevent
+# worker imports; plain gunicorn + gevent fails to start fresh.
+gevent = ["gunicorn[gevent]>=22"]
 dev = ["pytest>=8.0", "pytest-cov", "flake8"]
 
 [project.urls]

@@ -22,11 +22,13 @@ classifiers = [
 dependencies = [
     "Flask>=3.0,<4.0",
     "Flask-SQLAlchemy>=3.1,<4.0",
-    "Flask-SocketIO>=5.3,<6.0",
 ]
 
 [project.optional-dependencies]
-eventlet = ["eventlet>=0.35"]
+# Serving tens of concurrent SSE streams: one worker, greenlet per
+# stream. gunicorn --worker-class gevent --workers 1 app:app
+# (gthread also works; size threads = users + REST headroom.)
+gevent = ["gevent>=24", "gunicorn>=22"]
 dev = ["pytest>=8.0", "pytest-cov", "flake8"]
 
 [project.urls]

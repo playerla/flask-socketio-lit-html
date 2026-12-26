@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "flask-wel"
+name = "flask-socketio-lit-html"
 version = "0.2.3"
 description = "Simple Webcomponents with flask"
 readme = "README.md"
@@ -20,17 +20,16 @@ classifiers = [
     "Topic :: Internet :: WWW/HTTP :: Dynamic Content",
 ]
 dependencies = [
-    "Flask>=3.0,<4.0",
-    "Flask-SQLAlchemy>=3.1,<4.0",
-    "Flask-SocketIO>=5.3,<6.0",]
+    "flask-wel==0.2.3"
+]
 
 [project.optional-dependencies]
 eventlet = ["eventlet>=0.35"]
 dev = ["pytest>=8.0", "pytest-cov", "flake8"]
 
 [project.urls]
-Repository = "https://github.com/playerla/flask-wel"
-Documentation = "https://flask-wel.readthedocs.io"
+Repository = "https://github.com/playerla/flask-socketio-lit-html"
+Documentation = "https://flask-socketio-lit-html.readthedocs.io"
 
 [tool.setuptools.packages.find]
 include = ["flask_socketio_lit_html*"]

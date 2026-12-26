@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.abspath('../../flask_socketio_lit_html'))
 
 # -- Project information -----------------------------------------------------
 
-project = 'flask-socketio-lit-html'
+project = 'flask-wel'
 copyright = '2019, playerla'
 author = 'playerla'
 

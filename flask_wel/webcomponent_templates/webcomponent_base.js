@@ -3,6 +3,13 @@
 // the REST fetches. Event names carry the model (<element>.update).
 const events = window.__webcomponentEvents ??=
     new EventSource('/webcomponent-events');
+// Remember on the shared stream whether it has ever opened, so an
+// element created after the first open still refetches on reconnect
+// (a per-element flag would mistake that reconnect for its first open).
+if (!events.__openTracked) {
+    events.__openTracked = true;
+    events.addEventListener('open', () => events.__opened = true);
+}
 
 const get_prop = (obj, key) => obj ? obj[key] : null;
 const api = async (endpoint, parameters= {} ) => {
@@ -114,7 +121,7 @@ class Item extends LitElement {
         // No replay on reconnect (no Last-Event-ID): refetch instead, so
         // updates missed while disconnected are not lost. Skip the
         // first open, the constructor already fetches.
-        let opened = false;
+        let opened = !!events.__opened;
         events.addEventListener('open', function() {
             if (opened)
                 element._get();
@@ -209,7 +216,7 @@ class ItemList extends LitElement {
         var items = this; // Capturing element in the update callback
         // Refetch the list on reconnect: creates/deletes missed while
         // disconnected have no replay. Skip the first open.
-        let opened = false;
+        let opened = !!events.__opened;
         events.addEventListener('open', function() {
             if (opened)
                 load();

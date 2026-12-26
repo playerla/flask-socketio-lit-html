@@ -5,7 +5,7 @@
 [![ForTheBadge uses-badges](https://img.shields.io/badge/uses-lit-4ab?style=for-the-badge&labelColor=4cd)](https://lit.dev)
 
 
-[![PyPI](https://img.shields.io/pypi/v/flask-socketio-lit-html)](https://pypi.org/project/flask-socketio-lit-html/)
+[![PyPI](https://img.shields.io/pypi/v/flask-wel)](https://pypi.org/project/flask-wel/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE.txt)
 
 *modeled after Flask-Restful - up to the frontend!*
@@ -17,7 +17,7 @@ Flask-WEL is agnostic from server logic: no auth, no business rules; those are y
 Map a Python backend to Web Components, with minimal JavaScript: a SQLAlchemy model becomes a live Lit element, with auto-generated REST endpoints.
 
 ```sh
-pip install flask-socketio-lit-html
+pip install flask-wel
 ```
 
 ## Todo App example

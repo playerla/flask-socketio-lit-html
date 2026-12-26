@@ -5,7 +5,7 @@ Quick Start
 
 .. code-block:: shell
 
-    pip install flask-socketio-lit-html
+    pip install flask-wel
 
 Example: Todo App
 ===================================================
@@ -57,7 +57,7 @@ Keep control of your dependencies
     <script type="module" src="{{url_for('todo-item.webcomponent')}}"></script>
 
 Full example at https://github.com/playerla/flask-wel-todoapp/ and
-project demo at https://github.com/playerla/flask-socketio-lit-html/blob/master/app.py
+project demo at https://github.com/playerla/flask-wel/blob/master/app.py
 
 How it works
 ===================================================

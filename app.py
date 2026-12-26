@@ -1,4 +1,4 @@
-from flask_socketio_lit_html.webcomponent_base import init_webcomponent, IndexModel
+from flask_wel.webcomponent_base import init_webcomponent, IndexModel
 from flask_socketio import SocketIO
 from flask_sqlalchemy import SQLAlchemy
 from flask import Flask, render_template

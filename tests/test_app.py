@@ -5,8 +5,8 @@ import tempfile
 import pytest
 
 from app import WebcomponentApp, db
-from flask_socketio_lit_html.webcomponent_base import FlaskWelApp
-from flask_socketio_lit_html.webcomponent_base import db as default_db
+from flask_wel.webcomponent_base import FlaskWelApp
+from flask_wel.webcomponent_base import db as default_db
 
 # Default App
 class Model(default_db.Model):

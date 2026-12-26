@@ -1,4 +1,4 @@
-Welcome to flask-socketio-lit-html's documentation - Flask Web Element Project
+Welcome to flask-wel's documentation - Flask Web Element Project
 ==============================================================================
 **F**\lask-**W**\eb-**el**\ement - abbreviated Flask-Wel - *Webcomponents with Flask in Python !*
 
